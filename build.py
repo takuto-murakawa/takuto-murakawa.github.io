@@ -172,9 +172,17 @@ def games_cards():
 
 
 def home_page(reports):
-    latest_url = reports[0]['url'] if reports else '/council/'
     more = ''.join(f'<a class="more-link" href="{h(path(to))}">{h(label)} <span aria-hidden="true">→</span></a>' for label,to in [('どんな人？','/about/'),('何を考えてる？','/ideas/'),('議会で何してる？','/council/')])
-    latest_link = f'<p class="latest-council-link">{link("最新の議会報告を見る →",path(latest_url),"latest-report-btn")}</p>'
+    if reports:
+        latest = reports[0]
+        label = f'{latest["title"]}の報告を読む →'
+        report_link = link(label, path(latest['url']), 'latest-report-btn')
+        summary = (latest.get('summary') or '').strip()
+    else:
+        report_link = link('議会報告の一覧を見る →', path('/council/'), 'latest-report-btn')
+        summary = ''
+    summary_html = f'<p class="section-desc">{h(summary)}</p>' if summary else ''
+    latest_link = f'{summary_html}<p class="latest-council-link">{report_link}</p>'
     body = hero()+social_home()+f'''<section class="wrap home-games" aria-labelledby="home-games-title"><div class="section-head"><div><div class="section-kicker">PLAY & LEARN</div><h2 class="section-title" id="home-games-title">遊んで学ぶ</h2><p class="section-desc">登録不要・無料。スマホでも遊べます。</p></div></div><div class="game-grid">{games_cards()}</div></section><section class="wrap home-more" aria-labelledby="more-title"><div class="section-kicker">MORE</div><h2 class="section-title" id="more-title">もっと見る</h2>{latest_link}<div class="more-links">{more}</div></section>'''
     return layout(title='村川たくと',desc=CONF['description'],body=body,url='/',extra_head=identity_metadata('home'))
 
