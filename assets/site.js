@@ -58,120 +58,116 @@
   }
 })();
 
-/* Council archive: deep links from highlight cards open their details on arrival. */
+/* Every topic has a single accessible DOM node, shared between views. */
 (() => {
-  if (!document.querySelector('.past-archive')) return;
-  function openLinkedQuestion() {
-    const id=decodeURIComponent(location.hash.slice(1));
-    if (!id.startsWith('past-q-')) return;
-    const node=document.getElementById(id);
-    if (node && node.tagName==='DETAILS') node.open=true;
-  }
-  window.addEventListener('hashchange', openLinkedQuestion);
-  openLinkedQuestion();
-})();
+  const root=document.querySelector('.past-archive');
+  if(!root)return;
+  const find=s=>root.querySelector(s);
+  const all=s=>Array.from(root.querySelectorAll(s));
+  const panel={category:find('[data-past-category-panel]'),month:find('[data-past-month-panel]')};
+  const tabs=all('[data-past-view]');
+  const filters=all('[data-category-choice]');
+  const groups=all('[data-category-group]');
+  const questions=all('.past-question[data-question-id]');
+  const periods=new Map(all('[data-month-list]').map(el=>[el.dataset.monthList,el]));
+  const sections=new Map(all('[data-category-list]').map(el=>[el.dataset.categoryList,el]));
+  const search=find('#questions-query');
+  if(!search||!questions.length||!panel.category||!panel.month||
+     questions.some(q=>!periods.has(q.dataset.meeting)||!sections.has(q.dataset.primaryCategory))) return;
 
-/* Ver.1.41 — One source of truth for 97 questions: accessible category / date switch. */
-(() => {
-  const archive = document.querySelector('.past-archive');
-  if (!archive) return;
-  const switcher = archive.querySelector('[data-past-switch]');
-  const categoryPanel = archive.querySelector('[data-past-category-panel]');
-  const monthPanel = archive.querySelector('[data-past-month-panel]');
-  if (!switcher || !categoryPanel || !monthPanel) return;
-  const tabs = [...switcher.querySelectorAll('[data-past-view]')];
-  const choices = [...categoryPanel.querySelectorAll('[data-category-choice]')];
-  const groups = [...categoryPanel.querySelectorAll('[data-category-group]')];
-  const questions = [...monthPanel.querySelectorAll('.past-question[data-question-id]')];
-  const monthLists = new Map([...monthPanel.querySelectorAll('[data-month-list]')].map(el => [el.dataset.monthList, el]));
-  const categoryLists = new Map(groups.map(el => [el.dataset.categoryGroup, el.querySelector('[data-category-list]')]));
-  if (!questions.length || questions.length !== 97) return; // Readable month view remains the fallback.
-
-  let currentView = 'month';
-  let selectedCategory = 'all';
-  const resultsTitle = categoryPanel.querySelector('[data-category-results-title]');
-  const resultsCount = categoryPanel.querySelector('[data-category-results-count]');
-  const categoryName = new Map(choices.filter(el => el.dataset.categoryChoice !== 'all').map(el => [el.dataset.categoryChoice, el.querySelector('.past-category-name').textContent.trim()]));
-
-  function showCategory(key) {
-    selectedCategory = key;
-    choices.forEach(button => {
-      const selected = button.dataset.categoryChoice === key;
-      button.classList.toggle('is-active', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    });
-    groups.forEach(group => {
-      const id = group.dataset.categoryGroup;
-      const visible = key === 'all' || id === key;
-      group.hidden = !visible;
-      if (visible) {
-        const amount = questions.filter(q => key === 'all' ? q.dataset.primaryCategory === id : q.dataset.categories.split(' ').includes(key)).length;
-        group.querySelector('.past-category-group-count').textContent = `${amount}テーマ`;
+  const normalize=s=>s.normalize('NFKC').toLowerCase().replaceAll('・','');
+  const records=questions.map(el=>({
+    el, primary:el.dataset.primaryCategory, tags:el.dataset.categories.split(' '),
+    when:el.dataset.meeting, text:normalize(['.past-question-title','.past-qa','.past-question-date'].map(s=>el.querySelector(s).textContent).concat(el.dataset.terms||'').join(' '))
+  }));
+  let view='category', filter='all';
+  const labelFor=id=>filters.find(el=>el.dataset.categoryChoice===id).querySelector('.past-category-name').textContent;
+  const number=n=>n+'テーマ';
+  function draw(){
+    const words=normalize(search.value.trim()).split(/[\s、,]+/).filter(Boolean);
+    let visible=0;
+    const totals=new Map(),shown=new Map(),dates=new Map();
+    const add=(map,key)=>map.set(key,(map.get(key)||0)+1);
+    for(const q of records){
+      const match=words.every(word=>q.text.includes(word));
+      if(match){
+        add(totals,'all');
+        q.tags.forEach(tag=>add(totals,tag));
       }
-    });
-    questions.forEach(question => {
-      const id = key === 'all' ? question.dataset.primaryCategory : key;
-      if (key === 'all' || question.dataset.categories.split(' ').includes(key)) {
-        categoryLists.get(id).appendChild(question);
-      } else {
-        // Keep non-matching records in the hidden month panel, rather than losing them.
-        monthLists.get(question.dataset.meeting).appendChild(question);
-      }
-    });
-    const count = key === 'all' ? questions.length : questions.filter(q => q.dataset.categories.split(' ').includes(key)).length;
-    resultsTitle.textContent = key === 'all' ? 'カテゴリ別の質問一覧' : `${categoryName.get(key)}に関する質問`;
-    resultsCount.textContent = `${count}テーマ`;
+      const show=match&&(view==='month'||filter==='all'||q.tags.includes(filter));
+      const id=filter==='all'?q.primary:filter;
+      const target=view==='category'&&show?sections.get(id):periods.get(q.when);
+      if(show){visible++;add(shown,id);add(dates,q.when)}
+      q.el.hidden=!show;
+      target.appendChild(q.el);
+    }
+    for(const tab of tabs){
+      const selected=tab.dataset.pastView===view;
+      tab.setAttribute('aria-selected',String(selected));
+      tab.classList.toggle('is-active',selected);
+      tab.tabIndex=selected?0:-1;
+    }
+    panel.category.hidden=view!=='category';
+    panel.month.hidden=view!=='month';
+    for(const btn of filters){
+      const key=btn.dataset.categoryChoice;
+      btn.setAttribute('aria-pressed',String(key===filter));
+      btn.classList.toggle('is-active',key===filter);
+      btn.querySelector('.past-category-count').textContent=number(totals.get(key)||0);
+    }
+    for(const g of groups){
+      const key=g.dataset.categoryGroup;
+      g.hidden=!shown.has(key);
+      g.querySelector('.past-category-group-head').hidden=filter!=='all';
+      g.querySelector('.past-category-group-count').textContent=number(shown.get(key)||0);
+    }
+    find('[data-category-results-title]').textContent=filter==='all'?'分野別の質問一覧':labelFor(filter);
+    find('[data-category-results-count]').textContent=number(visible);
+    find('[data-month-count]').textContent=words.length?'検索結果　'+number(visible):'';
+    for(const [key,list] of periods) list.closest('.past-period').hidden=!dates.has(key);
+    all('[data-to-month]').forEach(a=>a.hidden=!dates.has(a.dataset.toMonth));
+    all('.month-jumps div').forEach(row=>row.hidden=!row.querySelector('a:not([hidden])'));
+    find('[data-reset-query]').hidden=!search.value;
+    find('[data-none-found]').hidden=visible>0;
   }
-
-  function showMonth() {
-    questions.forEach(question => monthLists.get(question.dataset.meeting).appendChild(question));
+  function reset(){search.value='';filter='all'}
+  function linked(){
+    let id;
+    try{id=decodeURIComponent(location.hash.slice(1))}catch{return}
+    const dest=document.getElementById(id);
+    if(!dest||!root.contains(dest))return;
+    if(id==='by-category'||id==='by-month'||id==='past-all-title'){
+      reset();view=id==='by-month'?'month':'category';draw();
+    } else if(id.startsWith('past-period-')){
+      if(dest.closest('.past-period').hidden)reset();
+      view='month';draw();
+    } else if(id.startsWith('past-q-')&&dest.matches('details')){
+      if(dest.hidden)reset();
+      draw();dest.open=true;
+    } else return;
+    requestAnimationFrame(()=>dest.scrollIntoView({block:'start',behavior:'instant'}));
   }
-
-  function selectView(next) {
-    if (next !== 'category' && next !== 'month') return;
-    currentView = next;
-    tabs.forEach(tab => {
-      const selected = tab.dataset.pastView === next;
-      tab.classList.toggle('is-active', selected);
-      tab.setAttribute('aria-selected', String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-    });
-    if (next === 'category') showCategory(selectedCategory);
-    else showMonth();
-    categoryPanel.hidden = next !== 'category';
-    monthPanel.hidden = next !== 'month';
-  }
-
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => selectView(tab.dataset.pastView));
-    tab.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-      tabs[next].focus();
-      selectView(tabs[next].dataset.pastView);
+  tabs.forEach((tab,i)=>{
+    tab.addEventListener('click',()=>{view=tab.dataset.pastView;draw()});
+    tab.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+      tabs[next].focus();tabs[next].click();
     });
   });
-  choices.forEach(button => button.addEventListener('click', () => showCategory(button.dataset.categoryChoice)));
-
-  // Activate only when JS can actually switch panels. Without JS, the full chronological list stays visible.
-  switcher.hidden = false;
-  selectView('category');
-
-  function openLinkedQuestion() {
-    let id;
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (_) { return; }
-    if (!id.startsWith('past-q-')) return;
-    const question = document.getElementById(id);
-    if (!question || !question.matches('.past-question')) return;
-    if (currentView === 'category' && selectedCategory !== 'all' && !question.dataset.categories.split(' ').includes(selectedCategory)) {
-      showCategory(question.dataset.primaryCategory);
-    }
-    question.open = true;
-    requestAnimationFrame(() => question.scrollIntoView({block:'start'}));
-  }
-  window.addEventListener('hashchange', openLinkedQuestion);
-  if (location.hash) openLinkedQuestion();
+  filters.forEach(f=>f.addEventListener('click',()=>{filter=f.dataset.categoryChoice;draw()}));
+  search.addEventListener('input',draw);
+  find('[data-reset-query]').addEventListener('click',()=>{search.value='';draw();search.focus()});
+  find('[data-reset-all]').addEventListener('click',()=>{reset();draw();search.focus()});
+  find('[data-past-switch]').hidden=false;
+  find('[data-question-search]').hidden=false;
+  window.addEventListener('hashchange',linked);
+  document.addEventListener('click',e=>{
+    const a=e.target.closest('a[href^="#"]');
+    if(a&&a.hash&&a.hash===location.hash)linked();
+  });
+  draw();linked();
 })();
 
 /* Small fixed return-to-top button, only rendered on council pages. */

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import hashlib
 import json
 import re
 import shutil
@@ -96,6 +97,9 @@ def layout(*, title, desc, body, current='', url='/', extra_head='', noindex=Fal
     sharing = (f'<meta property="og:url" content="{h(absolute(url))}">\n' if ORIGIN else '')
     sharing += (f'<meta property="og:image" content="{h(absolute("/assets/og.png"))}">\n' if ORIGIN else '')
     robot = '<meta name="robots" content="noindex,follow">' if noindex else ''
+    script_url = path('/assets/site.js')
+    if url == '/council/past/':
+        script_url += '?v=' + hashlib.sha256((ROOT / 'assets/site.js').read_bytes()).hexdigest()[:12]
     # Compact return-to-top button on all site pages; standalone games use separate HTML.
     back_to_top = (
         '<button type="button" class="council-back-to-top" data-back-to-top hidden '
@@ -116,7 +120,7 @@ def layout(*, title, desc, body, current='', url='/', extra_head='', noindex=Fal
 <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="main-nav" aria-label="メニューを開閉する">☰ メニュー</button>
 <nav class="site-nav" data-site-nav id="main-nav" aria-label="メインメニュー">{nav}</nav></div></header>
 <div class="site-scroll-progress" aria-hidden="true"></div><main id="main">{body}</main>
-<footer class="site-footer"><div class="wrap"><div class="footer-top"><div><div class="footer-heading">村川たくと</div><div style="font-size:13px">佐渡の未来を開拓！！</div></div><nav class="footer-nav" aria-label="フッターメニュー">{''.join(link(name,path(to)) for name,to,_ in NAV)} {link('個人情報の取り扱い',path('/privacy/'))}</nav></div><div class="footer-bottom"><span>© 村川たくと</span></div></div></footer>{back_to_top}<script src="{h(path('/assets/site.js'))}" defer></script></body></html>'''
+<footer class="site-footer"><div class="wrap"><div class="footer-top"><div><div class="footer-heading">村川たくと</div><div style="font-size:13px">佐渡の未来を開拓！！</div></div><nav class="footer-nav" aria-label="フッターメニュー">{''.join(link(name,path(to)) for name,to,_ in NAV)} {link('個人情報の取り扱い',path('/privacy/'))}</nav></div><div class="footer-bottom"><span>© 村川たくと</span></div></div></footer>{back_to_top}<script src="{h(script_url)}" defer></script></body></html>'''
 
 
 def write_page(url, text):
@@ -400,40 +404,62 @@ def report_data():
     return reports
 
 
-def past_questions_data():
-    '''History kept distinct from the monthly 2026-09+ reports.'''
-    filename=ROOT/'content/past-questions/2024-2026.json'
-    data=json.loads(filename.read_text(encoding='utf-8'))
-    entries=data.get('questions',[])
-    ids=[q.get('id') for q in entries]
-    if len(entries)!=97 or len(ids)!=len(set(ids)):
-        raise ValueError('過去の一般質問：論点の重複・欠落を確認してください')
-    return data
+def meeting_range(keys):
+    def fmt(k):
+        y, m = k.split('-')
+        return f'{y}年{int(m)}月'
+    return fmt(min(keys)) + '〜' + fmt(max(keys))
 
 
-def past_question_categories(entries):
-    """Explicit editorial tags. One primary category per topic, plus optional secondary matches."""
-    data=json.loads((ROOT/'content/past-questions/categories.json').read_text(encoding='utf-8'))
-    categories=data['categories']
-    keys=[c['id'] for c in categories]
-    assignments=data['assignments']
-    ids={q['id'] for q in entries}
-    if set(assignments)!=ids or len(set(keys))!=len(keys):
-        raise ValueError('一般質問のカテゴリに未分類・重複があります')
-    for question_id, tags in assignments.items():
-        if not tags or len(tags)!=len(set(tags)) or any(t not in keys for t in tags):
-            raise ValueError(f'カテゴリ指定を確認してください：{question_id}')
-    return categories, assignments
+def question_index(reports):
+    """Keep original items, links and IDs intact. Extend with per-meeting files."""
+    root=ROOT/'content/past-questions'
+    legacy=json.loads((root/'2024-2026.json').read_text(encoding='utf-8'))
+    categories=json.loads((root/'categories.json').read_text(encoding='utf-8'))
+    tags=categories['assignments']
+    entries=legacy['questions']
+    original_ids={q['id'] for q in entries}
+    if len(original_ids)!=len(entries) or original_ids!=set(tags):
+        raise ValueError('既存の質問とカテゴリの対応を確認してください')
+    meetings={r['slug']:r for r in reports}
+    for filename in sorted((root/'meetings').glob('*.json')):
+        key=filename.stem
+        if key not in meetings:
+            continue
+        meeting=meetings[key]
+        new=json.loads(filename.read_text(encoding='utf-8'))
+        date=dt.date.fromisoformat(meeting['date'])
+        anchors={t['anchor'] for t in meeting['topics'] if t.get('anchor')}
+        video=next((x['url'] for x in meeting.get('links',[]) if 'youtube.com/watch?' in x.get('url','') or 'youtu.be/' in x.get('url','')), '')
+        for item in new['questions']:
+            ident=item['id']
+            if ident in tags or not ident.startswith(key+'-') or not re.fullmatch(r'[0-9-]+',ident):
+                raise ValueError(f'質問IDが不正か重複しています {ident}')
+            if item['anchor'] not in anchors or not all(item.get(k) for k in ['title','question','answer']):
+                raise ValueError(f'質問の内容・移動先を確認してください {ident}')
+            record=new.get('record','')
+            if record and (not record.startswith('https://www.city.sado.niigata.jp/') or int(item.get('page',0))<=0):
+                raise ValueError(f'会議録のURLまたはページ番号を確認してください {ident}')
+            tags[ident]=item['tags']
+            entries.append(dict(item, year=date.year,month=date.month,meeting_key=key,
+                question_date=f'{date.year}年{date.month}月{date.day}日',
+                youtube=video,source_type='record' if record else 'report',
+                evidence=record+'#page='+str(item['page']) if record else '',
+                report_url=meeting['url']+'#'+item['anchor']))
+    valid={c['id'] for c in categories['categories']}
+    for ident,values in tags.items():
+        if not values or len(values)!=len(set(values)) or not set(values)<=valid:
+            raise ValueError(f'質問のカテゴリを確認してください {ident}')
+    return entries, categories['categories'], tags
 
 
-def past_questions_page():
-    # Source: official-transcript-based 2026-10-28 editorial manuscript (97 topics).
-    data = past_questions_data()
-    entries = data['questions']
-    categories, assignments = past_question_categories(entries)
-    by_period = {}
+def past_questions_page(index):
+    entries, categories, assignments=index
+    total=len(entries)
+    span=meeting_range([q['meeting_key'] for q in entries])
+    by_period={}
     for q in entries:
-        by_period.setdefault(q['meeting_key'], []).append(q)
+        by_period.setdefault(q['meeting_key'],[]).append(q)
     # 注目6件：本文は公式会議録に基づく掲載用原稿を踏まえた短い要約。
     # 実施済みの訂正・対策と，今後の対応方針として示された答弁を混同しない。
     highlights = [
@@ -465,13 +491,26 @@ def past_questions_page():
         html_items=[]
         for i,q in enumerate(items,1):
             official=f'<a href="{h(q["evidence"])}" rel="noopener noreferrer" target="_blank">佐渡市議会の会議録を読む <span aria-hidden="true">↗</span></a>'
+            if q.get('report_url'):
+                # Monthly reports and official records are distinct evidence.
+                if not q.get('evidence'):
+                    official=''
+                else:
+                    official=official.replace('佐渡市議会の会議録を読む', f'公式会議録（PDF {q["page"]}ページから）')
+                official+=f'<a href="{h(path(q["report_url"]))}">{m}月の議会報告を読む <span aria-hidden="true">→</span></a>'
             tags=assignments[q['id']]
             tags_html=''.join(f'<span>{h(next(c["label"] for c in categories if c["id"]==tag))}</span>' for tag in tags)
             video_link=(f'<a href="{h(q["youtube"])}" rel="noopener noreferrer" target="_blank">一般質問の動画を見る <span aria-hidden="true">↗</span></a>' if q.get('youtube') else '')
-            html_items.append(f'''<details class="past-question" id="past-q-{h(q['id'])}" data-question-id="{h(q['id'])}" data-primary-category="{h(tags[0])}" data-categories="{h(' '.join(tags))}" data-meeting="{h(key)}"><summary><span class="past-question-field">{i:02d}<span class="past-question-date">{q['year']}年{q['month']}月</span></span><span class="past-question-title">{h(q['title'])}</span><span class="past-detail-arrow" aria-hidden="true">＋</span></summary><div class="past-detail"><div class="past-question-tags" aria-label="関連カテゴリ">{tags_html}</div><dl class="past-qa"><div class="past-qa-entry"><dt>何を質問した？</dt><dd>{h(q['question'])}</dd></div><div class="past-qa-entry"><dt>市の答弁・確認したこと</dt><dd>{h(q['answer'])}</dd></div></dl><div class="past-source-links">{official}{video_link}</div></div></details>''')
+            extra_terms=f' data-terms="{h(q["terms"])}"' if q.get('terms') else ''
+            status='<p class="report-remark">当日の文字起こしと議会報告をもとにまとめました。公式会議録とはまだ照合していません。</p>' if q.get('source_type')=='report' else ''
+            html_items.append(f'''<details class="past-question" id="past-q-{h(q['id'])}" data-question-id="{h(q['id'])}" data-primary-category="{h(tags[0])}" data-categories="{h(' '.join(tags))}" data-meeting="{h(key)}"{extra_terms}><summary><span class="past-question-field">{i:02d}<span class="past-question-date">{q['year']}年{q['month']}月</span></span><span class="past-question-title">{h(q['title'])}</span><span class="past-detail-arrow" aria-hidden="true">＋</span></summary><div class="past-detail"><div class="past-question-tags" aria-label="関連カテゴリ">{tags_html}</div><dl class="past-qa"><div class="past-qa-entry"><dt>何を質問した？</dt><dd>{h(q['question'])}</dd></div><div class="past-qa-entry"><dt>市の答弁・確認したこと</dt><dd>{h(q['answer'])}</dd></div></dl><div class="past-source-links">{official}{video_link}</div>{status}</div></details>''')
+        if items[0].get("source_type")=='report':
+            video_html=f'<span class="report-origin">{m}月の議会報告から主な質疑を抜粋</span>'
+        elif items[0].get("report_url"):
+            video_html='<div class="period-evidence"><span class="report-origin">公式会議録に基づく要約</span>'+video_html+'</div>'
         period_label=(f'{y}年{m}月定例会' if key!='2025-02' else '2025年2月定例会 <small class="past-meeting-note">一般質問は3月6日</small>')
         parts.append(f'''<section class="past-period" aria-labelledby="past-period-{key}"><div class="past-period-head" id="past-period-{key}"><div><span class="eyebrow">{y} / {m:02d}</span><h3>{period_label}</h3></div>{video_html}</div><div class="past-question-list" data-month-list="{h(key)}">{''.join(html_items)}</div></section>''')
-    category_cards=['<button type="button" class="past-category-card is-active" data-category-choice="all" aria-pressed="true"><span class="past-category-icon" aria-hidden="true">▦</span><span class="past-category-name">すべてのカテゴリ</span><span class="past-category-count">97テーマ</span></button>']
+    category_cards=[f'<button type="button" class="past-category-card is-active" data-category-choice="all" aria-pressed="true"><span class="past-category-icon" aria-hidden="true">▦</span><span class="past-category-name">すべての分野</span><span class="past-category-count">{total}テーマ</span></button>']
     category_groups=[]
     for category in categories:
         cat_id=category['id']
@@ -479,40 +518,88 @@ def past_questions_page():
         primary_count=sum(assignments[q['id']][0]==cat_id for q in entries)
         category_cards.append(f'<button type="button" class="past-category-card" data-category-choice="{h(cat_id)}" aria-pressed="false"><span class="past-category-name">{h(category["label"])}</span><span class="past-category-count">{relevant}テーマ</span></button>')
         category_groups.append(f'<section class="past-category-group" data-category-group="{h(cat_id)}" aria-labelledby="past-category-heading-{h(cat_id)}"><div class="past-category-group-head"><h3 id="past-category-heading-{h(cat_id)}">{h(category["label"])}</h3><span class="past-category-group-count" data-primary-count="{primary_count}">{primary_count}テーマ</span></div><div class="past-question-list" data-category-list="{h(cat_id)}"></div></section>')
-    intro=heading('COUNCIL ARCHIVE','これまでの一般質問','2024年6月から2026年6月までの質問内容と市の答弁を，関心のあるカテゴリや定例会から探せます。')
-    intro+='<div class="wrap past-find-jump"><a href="#past-all-title" class="past-find-jump-link">一般質問をカテゴリ・年月から探す <span aria-hidden="true">↓</span></a></div>'
-    body=intro+f'''<section class="wrap past-archive"><section class="past-highlights" aria-labelledby="past-highlight-title"><div class="profile-section-heading"><span class="eyebrow">CONFIRMED RECORDS</span><h2 id="past-highlight-title">議会で確認できたこと</h2></div><div class="past-highlights-grid">{''.join(feat)}</div></section>
-    <section class="past-all" aria-labelledby="past-all-title"><div class="profile-section-heading"><span class="eyebrow">2024—2026</span><h2 id="past-all-title">これまでの質問一覧 <span class="past-count">全97テーマ</span></h2></div>
-    <p class="past-info-small">興味のある分野からも，質問した年月からも探せます。質問を開くと市の答弁と公式会議録を確認できます。</p>
+    month_jumps=''
+    for year in sorted({s[:4] for s in by_period},reverse=True):
+        buttons=''.join(f'<a href="#past-period-{s}" data-to-month="{s}">{int(s[5:])}月</a>' for s in sorted(by_period,reverse=True) if s.startswith(year))
+        month_jumps+=f'<div><b>{year}年</b>{buttons}</div>'
+    intro=f'<header class="wrap page-top archive-head"><a class="back-council" href="{path("/council/")}">← 議会報告の一覧へ</a><h1 class="page-title" id="past-all-title">一般質問と市の答弁</h1><div class="archive-summary"><span>{span}</span><a href="#past-highlight-title">注目の{len(feat)}件 ↓</a></div></header>'
+    body=intro+f'''<section class="wrap past-archive">    <section class="past-all" aria-labelledby="past-all-title">
+    <span class="view-start" id="by-category"></span><span class="view-start" id="by-month"></span>
+    <div class="question-search" hidden data-question-search>
+      <label for="questions-query"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"></circle><path d="m15 15 6 6"></path></svg></label>
+      <input type="search" id="questions-query" aria-label="質問と答弁をキーワードで検索" placeholder="水道、公用車などで検索" autocomplete="off">
+      <button type="button" data-reset-query hidden>クリア</button>
+    </div>
     <div class="past-view-switch" data-past-switch hidden role="tablist" aria-label="一般質問の探し方">
-      <button type="button" class="past-view-tab" id="past-tab-category" data-past-view="category" role="tab" aria-controls="past-panel-category" aria-selected="false" tabindex="-1"><span aria-hidden="true">▦</span> カテゴリ別で探す</button>
-      <button type="button" class="past-view-tab is-active" id="past-tab-month" data-past-view="month" role="tab" aria-controls="past-panel-month" aria-selected="true" tabindex="0"><span aria-hidden="true">▤</span> 年月別で探す</button>
+      <button type="button" class="past-view-tab" id="past-tab-category" data-past-view="category" role="tab" aria-controls="past-panel-category" aria-selected="false" tabindex="-1"><span aria-hidden="true">▦</span> 分野から探す</button>
+      <button type="button" class="past-view-tab is-active" id="past-tab-month" data-past-view="month" role="tab" aria-controls="past-panel-month" aria-selected="true" tabindex="0"><span aria-hidden="true">▤</span> 年月から探す</button>
     </div>
     <div id="past-panel-category" data-past-category-panel role="tabpanel" aria-labelledby="past-tab-category" hidden>
-       <p class="past-category-guide">カテゴリを選ぶと関連する質問が表示されます。複数の分野に関わる質問は，どちらからでも探せます。</p>
+       <p class="past-category-guide">複数の分野に関係する質問も、一覧には一度だけ表示します。</p>
        <div class="past-category-grid" aria-label="カテゴリを選ぶ">{''.join(category_cards)}</div>
-       <div class="past-category-results" aria-live="polite" aria-atomic="false"><div class="past-category-results-head"><h3 data-category-results-title>カテゴリ別の質問</h3><p data-category-results-count>全97テーマ</p></div>{''.join(category_groups)}</div>
+       <div class="past-category-results" aria-live="polite" aria-atomic="false"><div class="past-category-results-head"><h3 data-category-results-title>分野別の質問</h3><p data-category-results-count>全{total}テーマ</p></div>{''.join(category_groups)}</div>
     </div>
-    <div id="past-panel-month" data-past-month-panel role="tabpanel" aria-labelledby="past-tab-month"><p class="past-info-small">定例会ごとに新しい順で表示しています。各定例会の動画もこちらから見られます。</p>{''.join(parts)}</div></section>
-    <div class="panel past-bottom-links"><h2>2026年9月以降の報告</h2><p>2026年9月以降は，一般質問や委員会での活動を定例会レポートにまとめています。</p><p>{link('定例会レポート一覧へ →',path('/council/'),'text-link')}</p></div></section>'''
-    return layout(title='これまでの一般質問',desc='村川拓人（村川たくと）が佐渡市議会で行った2024年6月～2026年6月の一般質問97テーマ。防災、消防、水道、医療・福祉などを含む質問と市の答弁、公式会議録や動画を掲載します。',body=body,current='council',url='/council/past/')
+    <div id="past-panel-month" data-past-month-panel role="tabpanel" aria-labelledby="past-tab-month"><p class="past-info-small">定例会ごとに、新しい順で表示しています。</p><div class="month-jumps" aria-label="定例会の選択">{month_jumps}</div><p data-month-count role="status"></p>{''.join(parts)}</div>
+    <div class="no-match" hidden data-none-found>該当する質問がありません。<button type="button" data-reset-all>すべての質問を表示</button></div></section>
+<section class="past-highlights" aria-labelledby="past-highlight-title"><div class="profile-section-heading"><span class="eyebrow">CONFIRMED RECORDS</span><h2 id="past-highlight-title">議会で確認できたこと</h2></div><div class="past-highlights-grid">{''.join(feat)}</div></section>
+    <p class="archive-return"><a href="{path("/council/")}">← 議会報告の一覧へ</a></p></section>'''
+    return layout(title='一般質問と市の答弁',desc=f'村川たくとの佐渡市議会での一般質問。{span}の全{total}テーマと答弁を分野・年月別に掲載しています。',body=body,current='council',url='/council/past/',extra_head=f'<link rel="stylesheet" href="{path("/assets/council.css")}">')
 
 
-def council_index(reports):
+def council_symbol(name):
+    shapes={
+        'bousai':'<path d="M3 15 16 4l13 11M6 13v14h20V13"/><path d="M13 27v-7h6v7"/><path d="M16 10v6m-3-3h6" stroke="#bf7218"/>',
+        'school':'<path d="M2 27h28M4 26V13h6m12 0h6v13M10 26V9l6-4 6 4v17M14 27v-7h4v7M7 17v1m18-1v1M7 21v1m18-1v1"/><circle cx="16" cy="13" r="3.2" stroke="#bf7218"/><path d="M16 11.6V13l1 .6" stroke-width="1.2"/>',
+        'safety':'<path d="m4 16 3.5-8A2 2 0 0 1 9.3 7h13.4a2 2 0 0 1 1.8 1l3.5 8v8H4zM6 15h20m-20 9v3h4v-3m12 0v3h4v-3M3 12h2m22 0h2m-15 8h4"/><path d="M8 19h2m12 0h2" stroke-width="3" stroke="#bf7218"/>',
+        'find':'<circle cx="13.5" cy="13.5" r="9.5"/><path d="m20.5 20.5 8 8" stroke-width="2.6"/>',
+        'default':'<path d="M4 5h24v17H14l-7 6v-6H4zM10 11h12M10 16h8"/>'
+    }
+    return f'<svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{shapes.get(name,shapes["default"])}</svg>'
+
+
+def council_index(reports,index):
+    entries=index[0]
+    span=meeting_range([q['meeting_key'] for q in entries])
+    directory=path('/council/past/')
+    leading=''
     if reports:
-        latest = reports[0]
-        latest_card = f'''<a class="report-card latest-archive-card" href="{h(path(latest['url']))}"><div class="report-date">最新の報告 / {h(str(int(latest['date'][:4]))+'年'+str(int(latest['date'][5:7]))+'月')}</div><h2>{h(latest['title'])} <span aria-hidden="true">↗</span></h2><p>{h(latest.get('summary',''))}</p></a>'''
-        older = reports[1:]
-        if older:
-            cards = ''.join(f'''<a class="report-card" href="{h(path(r['url']))}"><div class="report-date">{h(str(int(r['date'][:4]))+'年'+str(int(r['date'][5:7]))+'月')}</div><h2>{h(r['title'])} <span aria-hidden="true">↗</span></h2><p>{h(r.get('summary',''))}</p></a>''' for r in older)
-            archive=f'<h2 class="archive-heading">過去の議会報告</h2><div class="report-list">{cards}</div>'
-        else:
-            archive=''
-        main = f'<h2 class="archive-heading">定例会レポート（2026年9月以降）</h2>{latest_card}{archive}'
-    else:
-        main = '<div class="empty-state"><strong>定例会ごとの報告を準備しています。</strong><p>内容を確認できたものから公開します。</p></div>'
-    body = heading('COUNCIL','議会で何してる？','2026年9月以降の定例会レポートと，それ以前の一般質問を掲載しています。') + f'''<section class="wrap council-archive">{main}<a class="past-index-entry" href="{h(path('/council/past/'))}"><div><span class="eyebrow">2024—2026</span><h2>これまでの一般質問 <span aria-hidden="true">↗</span></h2><p>2024年6月から2026年6月の一般質問を定例会ごとに紹介します。質問内容，市の答弁，公式会議録や動画を見ることができます。</p></div></a><div class="panel"><h2>佐渡市議会の記録</h2><p>会議録や定例会の資料は佐渡市議会の公式ホームページで確認できます。</p><p>{link('佐渡市議会の公式ページへ ↗','https://www.city.sado.niigata.jp/site/gikai/',external=True)}</p></div></section>'''
-    return layout(title='議会で何してる？',desc='佐渡市議会議員・村川拓人（村川たくと）の議会活動記録。水道事業、原子力防災、若者の雇用などの一般質問、定例会レポート、委員会活動、過去の質問記録を掲載します。',body=body,current='council',url='/council/')
+        latest=reports[0]
+        date=dt.date.fromisoformat(latest['date'])
+        cards=[]
+        for i, t in enumerate(latest['topics'],1):
+            anchor=t.get('anchor') or f'topic-{i}'
+            label=t.get('nav_label') or f'質問 {i}'
+            title=''.join(f'<span>{h(phrase)}</span>' for phrase in t['title'].split('｜'))
+            cards.append(f'''<li class="digest-item"><span class="digest-icon">{council_symbol(anchor)}</span><span class="digest-text"><span class="digest-label">{h(label)}</span><span class="digest-title">{title}</span></span></li>''')
+        leading=f'''<section class="digest" aria-labelledby="latest-heading">
+          <div class="digest-head"><h2 id="latest-heading">最新の一般質問</h2><time datetime="{date.isoformat()}">{date.year}年{date.month}月{date.day}日</time></div>
+          <ul class="digest-list" role="list">{"".join(cards)}</ul>
+          <div class="digest-foot"><a href="{h(path(latest['url']))}">{date.month}月の議会報告を読む<span class="digest-more">（委員会を含む）</span><span aria-hidden="true">→</span></a></div>
+        </section>'''
+    meeting_links={}
+    for report in reports:
+        year, month=report['slug'].split('-')
+        names='・'.join(q.get('nav_label') or q['title'].split('｜')[0] for q in report.get('topics',[]))
+        meeting_links.setdefault(year,[]).append(f'''<li><a href="{h(path(report['url']))}"><b>{int(month)}月</b><span>{h(names)}</span><i aria-hidden="true" class="council-chevron"></i></a></li>''')
+    summary=''.join(f'<div class="year-set"><h3>{h(year)}年</h3><ul>{"".join(items)}</ul></div>' for year,items in meeting_links.items())
+    body=f'''<div class="wrap council-home">
+      <header class="council-home-head"><div class="eyebrow">COUNCIL</div><h1>議会で何してる？</h1></header>
+      {leading}
+      <div class="council-columns">
+        <section class="find-questions" aria-labelledby="find-questions-title">
+          <h2 id="find-questions-title">これまでの一般質問</h2>
+          <p class="council-range">{span}<span>全{len(entries)}テーマ</span></p>
+          <a class="archive-link" href="{directory}">{council_symbol('find')}<span>質問と答弁を探す</span><i class="council-chevron" aria-hidden="true"></i></a>
+        </section>
+        <section class="reports-by-date" id="reports" aria-labelledby="report-calendar-title">
+          <h2 id="report-calendar-title">定例会ごとの議会報告</h2>
+          <p>一般質問と委員会でのやり取りをまとめました。</p>
+          {summary}
+        </section>
+      </div>
+      <aside class="official-records"><a href="https://www.city.sado.niigata.jp/site/gikai/" target="_blank" rel="noopener noreferrer">会議録・議案などの資料は佐渡市議会の公式サイトへ <span aria-hidden="true">↗</span></a></aside>
+    </div>'''
+    return layout(title='議会で何してる？',desc='佐渡市議会議員・村川たくとの一般質問を分野・年月から探せます。定例会ごとの報告では、一般質問と委員会でのやり取りを紹介します。',body=body,current='council',url='/council/',extra_head=f'<link rel="stylesheet" href="{path("/assets/council.css")}">')
 
 
 def committee_impression_html(raw, detailed=False):
@@ -619,7 +706,13 @@ def report_page(r):
     for item in r.get('links',[]):
         if not item.get('url','').startswith('https://'):
             continue
-        entry = link(item.get('label','関連資料'), item['url'], external=True)
+        # Keep references to our own reports in the same tab and under the current base path.
+        url = item['url']
+        dest = urlsplit(url)
+        internal = dest.netloc == 'takuto.murakawa.xyz' and dest.path.startswith('/council/')
+        if internal:
+            url = dest._replace(scheme='', netloc='', path=path(dest.path)).geturl()
+        entry = link(item.get('label','関連資料'), url, external=not internal)
         if item.get('group'):
             groups.setdefault(item['group'],[]).append(entry)
         else:
@@ -642,7 +735,7 @@ def report_page(r):
     else:
         intro = f'<p class="report-date">開催：{h(str(int(r["date"][:4]))+"年"+str(int(r["date"][5:7]))+"月")}</p>'
         styles = ''
-    body=heading('COUNCIL REPORT',r['title'],r.get('summary',''),period)+f'<section class="wrap report-body">{draft_notice}{intro}<h2>一般質問</h2>{topics}{extras}<div class="round-links">{link("← 議会報告の一覧・アーカイブへ",path("/council/"))}</div></section>'
+    body=heading('COUNCIL REPORT',r['title'],r.get('summary',''),period)+f'<section class="wrap report-body">{draft_notice}{intro}<h2>一般質問</h2>{topics}{extras}<div class="round-links">{link("← 議会報告の一覧へ",path("/council/"))}</div></section>'
     return layout(title=r['title'],desc=r.get('summary') or r['title'],body=body,current='council',url=r['url'],noindex=r.get('preview_only',False),extra_head=styles)
 
 
@@ -675,11 +768,12 @@ def build():
         game_dir = game['url'].strip('/').split('/')[-1]
         shutil.copytree(ROOT/'games'/game_dir, OUT/'games'/game_dir)
     reports=report_data()
+    questions=question_index(reports)
     urls=[]
     for url,func in [('/',lambda:home_page(reports)),('/about/',about_page),('/ideas/',ideas_page),('/games/',games_page),('/contact/',contact_page),('/privacy/',privacy_page)]:
         write_page(url,func());urls.append(url)
-    write_page('/council/',council_index(reports));urls.append('/council/')
-    write_page('/council/past/',past_questions_page());urls.append('/council/past/')
+    write_page('/council/',council_index(reports,questions));urls.append('/council/')
+    write_page('/council/past/',past_questions_page(questions));urls.append('/council/past/')
     for report in reports:
         write_page(report['url'],report_page(report));urls.append(report['url'])
     (OUT/'404.html').write_text(not_found(),encoding='utf-8')
