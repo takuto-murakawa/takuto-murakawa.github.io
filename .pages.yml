@@ -27,6 +27,9 @@ content:
         required: true
         options:
           time: false
+      - name: period
+        label: 会期の表示（記入すると目次付きのレイアウトを使用）
+        type: string
       - name: summary
         label: 全体の概要（短い文章）
         type: text
@@ -45,9 +48,17 @@ content:
         fields:
           - name: title
             label: テーマ名
+            description: 目次付きの記事では、スマホで改行したい位置に「｜」を入れられます。
+            type: string
+          - name: nav_label
+            label: 目次の短い見出し（任意）
+            type: string
+          - name: anchor
+            label: ページ内リンク名（半角英数字・ハイフン、任意）
             type: string
           - name: body
-            label: 一般質問の概要（機関紙の書き方で記入・各行に「・」をつける）
+            label: 一般質問の概要
+            description: 行頭の「・」は、目次付きの記事では小見出し、それ以外は箇条書きになります。
             type: text
           - name: impression
             label: 所感
@@ -65,6 +76,7 @@ content:
             type: string
           - name: impression
             label: 所感（審査内容もまとめて自由入力）
+            description: 「01｜見出し」「背景：」「私の確認：」「市の答弁：」「答弁を受けて：」を各行に記入し、項目間を空行で区切ります。背景と答弁を受けては省略できます。
             type: text
       - name: note
         label: 補足事項
@@ -82,6 +94,9 @@ content:
             type: string
           - name: url
             label: リンクのURL（https://〜）
+            type: string
+          - name: group
+            label: 資料をまとめる見出し（任意）
             type: string
   - name: site
     label: サイトの基本設定

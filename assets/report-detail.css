@@ -1,0 +1,97 @@
+/* 12月の議会報告 */
+main .page-top,main .report-body {max-width:840px}
+main .page-top{padding:48px 0 20px}
+main .page-title{font-size:clamp(30px,5vw,48px);letter-spacing:.017em;line-height:1.42;margin:10px 0 12px}
+main .eyebrow{display:flex;align-items:center;justify-content:space-between;color:#277058;font-size:12px;letter-spacing:.12em}
+main .eyebrow .date{font-weight:600;font-size:13px;color:#49665c;letter-spacing:.03em}
+main .page-lead{max-width:100%;font-size:16px;line-height:1.92;margin:0;color:#34554a}
+.report-body>.report-date{display:none}
+.report-body .index{display:flex;align-items:center;flex-wrap:wrap;gap:5px 22px;border-block:1px solid #cbded3;padding:13px 2px 14px;margin-bottom:34px}
+.index a{display:flex;align-items:center;gap:7px;text-decoration:none;font-size:15px;font-weight:700;line-height:1.7;padding:4px 0}
+.index a small{font-size:12px;font-weight:750;letter-spacing:.05em;opacity:.85}
+.index a::after{content:"";width:6px;height:6px;transform:rotate(45deg);margin:-3px 3px 0 3px;border:solid currentColor;border-width:0 1.5px 1.5px 0}
+.index a:last-child{margin-left:auto}
+.index a:hover,.index a:focus-visible{text-decoration:underline;text-underline-offset:5px}
+.report-body h2{font-size:24px;margin:30px 0 15px;line-height:1.4}
+.report-body .topic{margin:0 0 26px;padding:30px 34px 32px;scroll-margin-top:24px}
+.report-body .topic h3{display:flex;align-items:baseline;gap:14px;font-size:clamp(21px,2.2vw,25px);font-weight:750;letter-spacing:.008em;line-height:1.6;margin:0 0 22px;padding:0 0 17px;border-bottom:1px solid var(--line);color:#114f40}
+.topic h3::before{content:attr(data-n);font-size:20px;line-height:1.3;letter-spacing:.015em;font-weight:750;color:var(--green);border-bottom:3px solid #edbc54;flex-shrink:0}
+.report-body .topic h4{margin:22px 0 7px;line-height:1.73;font-size:17px;font-weight:720;color:#163b3b}
+.report-body .topic p{font-size:16px;line-height:1.98;margin:5px 0 10px;text-wrap:pretty;line-break:strict;color:#283f37}
+.report-body .topic .impression-box{margin:25px 0 0;padding:17px 21px 18px;border-radius:12px;background:#edf6ef}
+.report-body .topic .impression-box p{margin:3px 0 0;font-size:15.75px}
+.report-body .topic .impression-box .label{font-size:14px;letter-spacing:.04em;display:flex;align-items:center;gap:9px}
+.report-body .topic .impression-box .label:before{content:"";height:15px;border-left:3px solid #368568}
+.report-body .source-list{line-height:1.8;margin:10px 0;padding-left:1.25em;font-size:15px}
+.source-list li{margin-bottom:.55em}
+.report-body section h2{font-size:19px}
+.report-body .source-list a{text-underline-offset:3px}
+.report-body .round-links{margin-bottom:60px}
+.report-body .round-links a{font-size:14px}
+@media(max-width:700px){
+ main .page-top{padding:30px 2px 18px}
+ main .eyebrow{font-size:10.6px;letter-spacing:.07em}
+ main .eyebrow .date{font-size:11.5px}
+ main .page-title{font-size:clamp(27px,7.7vw,36px);margin:8px 0}
+ main .page-lead{font-size:15px}
+ .report-body .index{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;padding:4px 2px;margin-bottom:25px}
+ .index a{font-size:14px;gap:6px;padding:10px 0}
+ .index a small{font-size:11px}
+ .index a:last-child{margin-left:0}
+ .index a::after{margin-left:auto}
+ .report-body h2{font-size:21px;margin-top:20px}
+ .report-body .topic{padding:20px 17px;border-radius:17px;margin-bottom:19px}
+ .report-body .topic h3{gap:10px;font-size:20px;line-height:1.52;margin-bottom:16px;padding-bottom:14px}
+ .report-body .topic h3::before{font-size:17px}
+ .report-body .topic h4{margin:17px 0 6px;font-size:16.5px;line-height:1.65}
+ .report-body .topic p{font-size:15.8px;line-height:1.91}
+ .report-body .topic .impression-box{margin:19px -4px 0;padding:12px 14px 14px}
+ .report-body .topic .impression-box p{font-size:15.5px}
+ .report-body .round-links a{font-size:13px}
+}
+@media (max-width:360px){.index a{font-size:12px}.report-body .topic{padding:17px 14px}}
+@media print{.index,.site-header,.site-footer,.council-back-to-top,.round-links{display:none!important}.topic h3,.topic h4{break-after:avoid}.impression-box,.committee-question-card{break-inside:avoid}body{background:#fff}}
+@media(max-width:540px){
+ .report-body .topic h3{font-size:clamp(16px,5vw,20px)}
+ .topic h3 .phrase{display:block}
+ #safety h3{font-size:clamp(16px,4.75vw,20px)}
+ .council-back-to-top{right:env(safe-area-inset-right,0px);width:44px;height:44px}
+ .council-back-to-top::before{inset:7px}
+}
+.report-body #committee{margin:47px 0 32px;scroll-margin-top:24px}
+.report-body #committee h2{font-size:24px;line-height:1.5;margin:0 0 6px}
+.report-body #committee h3{color:#38685b;font-size:16px;font-weight:650;margin:0 0 16px}
+.committee-question-grid{display:grid;gap:18px}
+.committee-question-card{border:1px solid var(--line);border-radius:16px;background:white;padding:24px 32px}
+.committee-card-head{display:flex;gap:12px;align-items:baseline}
+.committee-card-head h4{font-size:19px;line-height:1.6;margin:0;color:#164d40}
+.committee-number{font-size:16px;font-weight:750}
+.committee-lead{font-size:15.5px;line-height:1.9;margin:12px 0 16px;color:var(--ink)}
+.committee-qa{border-top:1px solid var(--line);padding-top:14px;display:grid;grid-template-columns:7em 1fr;row-gap:13px;align-items:baseline}
+.committee-qa .committee-qa-label{font-weight:700;font-size:14px}
+.report-body .committee-qa p{font-size:15.5px;line-height:1.9;margin:0}
+.report-body .committee-context-note{margin:12px 0 0;font-size:13.5px}
+.references{margin-top:20px;padding:16px 0 0;border-top:1px solid var(--line);font-size:14px}
+.report-body .references h3{margin:0 0 8px;font-size:15px;line-height:1.8}
+.references div{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:6px;padding-left:5em;position:relative}
+.references div span{position:absolute;left:0;color:var(--sub)}
+.references a{text-underline-offset:3px}
+@media(max-width:700px){
+ .report-body #committee{margin-top:34px}
+ .report-body #committee h2{font-size:21px}
+ .report-body #committee h3{font-size:15px}
+ .committee-question-card{padding:20px 17px}
+ .committee-card-head{gap:9px}
+ .committee-card-head h4{font-size:18px}
+ .committee-qa{display:block;padding-top:0}
+ .committee-qa .committee-qa-label{margin:13px 0 2px}
+ .report-body .committee-qa p,.committee-lead{font-size:15.5px;line-height:1.9}
+ .references div{column-gap:12px}
+}
+.committee-card-head .subtitle{margin-inline-start:1em}
+@media(max-width:650px){
+ .committee-card-head .subtitle{display:block;margin:0}
+ .committee-card-head h4{text-wrap:balance}
+ .report-body .topic h4{text-wrap:balance}
+ .references a{padding:2px 0}
+}

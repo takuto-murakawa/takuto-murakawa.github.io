@@ -187,8 +187,9 @@ def home_page(reports):
     return layout(title='村川たくと',desc=CONF['description'],body=body,url='/',extra_head=identity_metadata('home'))
 
 
-def heading(label,title,lead):
-    return f'<section class="wrap page-top"><div class="eyebrow">{h(label)}</div><h1 class="page-title">{h(title)}</h1><p class="page-lead">{h(lead)}</p></section>'
+def heading(label,title,lead,period=''):
+    date_html = f'<span class="date">{h(period)}</span>' if period else ''
+    return f'<section class="wrap page-top"><div class="eyebrow">{h(label)}{date_html}</div><h1 class="page-title">{h(title)}</h1><p class="page-lead">{h(lead)}</p></section>'
 
 
 def about_page():
@@ -514,13 +515,15 @@ def council_index(reports):
     return layout(title='議会で何してる？',desc='佐渡市議会議員・村川拓人（村川たくと）の議会活動記録。水道事業、原子力防災、若者の雇用などの一般質問、定例会レポート、委員会活動、過去の質問記録を掲載します。',body=body,current='council',url='/council/')
 
 
-def committee_impression_html(raw):
-    """Render a six-item report from ONE free-text field; otherwise show raw text safely.
+def committee_impression_html(raw, detailed=False):
+    """Render committee questions from ONE free-text field; otherwise show raw text safely.
 
     Blocks follow the simple format:
       01｜title
+      背景：context (optional)
       私の確認：question
       市の答弁：answer
+      答弁を受けて：follow-up (optional)
     Empty-line-separated blocks can be pasted together into the CMS's 所感 field.
     Other free text falls back to an ordinary pre-line paragraph without loss.
     """
@@ -535,6 +538,11 @@ def committee_impression_html(raw):
             notes.append(block)
             continue
         lines = block.splitlines()
+        lead = follow = ''
+        if len(lines) > 1 and lines[1].startswith('背景：'):
+            lead = f'<p class="committee-lead">{h(lines.pop(1).removeprefix("背景："))}</p>'
+        if lines[-1].startswith('答弁を受けて：'):
+            follow = f'<div class="committee-qa-label">答弁を受けて</div><p>{h(lines.pop().removeprefix("答弁を受けて："))}</p>'
         if len(lines) != 3:
             return f'<p class="committee-freeform">{h(text)}</p>'
         match = re.fullmatch(r'([0-9]{2})[｜|]\s*(.+)', lines[0].strip())
@@ -543,7 +551,11 @@ def committee_impression_html(raw):
         number,title = match.groups()
         question=lines[1].split('：',1)[1].strip()
         answer=lines[2].split('：',1)[1].strip()
-        cards.append(f'<article class="committee-question-card"><div class="committee-card-head"><span class="committee-number" aria-hidden="true">{h(number)}</span><h4>{h(title)}</h4></div><div class="committee-qa"><div class="committee-qa-label">私の確認</div><p>{h(question)}</p><div class="committee-qa-label">市の答弁</div><p>{h(answer)}</p></div></article>')
+        title_html = h(title)
+        if detailed and '　' in title:
+            name, subtitle = title.split('　', 1)
+            title_html = f'{h(name)}<span class="subtitle">{h(subtitle)}</span>'
+        cards.append(f'<article class="committee-question-card"><div class="committee-card-head"><span class="committee-number" aria-hidden="true">{h(number)}</span><h4>{title_html}</h4></div>{lead}<div class="committee-qa"><div class="committee-qa-label">私の確認</div><p>{h(question)}</p><div class="committee-qa-label">市の答弁</div><p>{h(answer)}</p>{follow}</div></article>')
     if not cards:
         return f'<p class="committee-freeform">{h(text)}</p>'
     note_html=''.join(f'<p class="committee-context-note">{h(note)}</p>' for note in notes)
@@ -551,8 +563,12 @@ def committee_impression_html(raw):
 
 
 def report_page(r):
+    period = r.get('period') or ''
+    detailed = bool(period)
+    toc = []
+    used_ids = {'main','committee','sources','main-nav'}
     topics=''
-    for topic in r.get('topics',[]):
+    for number, topic in enumerate(r.get('topics',[]), 1):
         pieces=[]
         # Newspaper-style concise bullet summary, with the original report layout as fallback.
         body=topic.get('body','').strip()
@@ -561,7 +577,7 @@ def report_page(r):
             for line in paragraphs:
                 if line.startswith(('・','●','- ')):
                     cleaned=line[1:].strip() if line[0] in '・●' else line[2:].strip()
-                    pieces.append(f'<p class="report-bullet">{h(cleaned)}</p>')
+                    pieces.append(f'<h4>{h(cleaned)}</h4>' if detailed else f'<p class="report-bullet">{h(cleaned)}</p>')
                 else:
                     pieces.append(f'<p class="report-copy">{h(line)}</p>')
             if topic.get('impression'):
@@ -572,22 +588,58 @@ def report_page(r):
                 if value:
                     pieces.append(f'<div class="{cls}"><div class="label">{h(label)}</div><p>{h(value)}</p></div>')
         if pieces:
-            topics+=f'<article class="topic"><h3>{h(topic.get("title","議題"))}</h3>{"".join(pieces)}</article>'
+            title = topic.get('title','議題')
+            if detailed:
+                anchor = topic.get('anchor') or f'topic-{number}'
+                if anchor in used_ids or not re.fullmatch(r'[a-zA-Z0-9-]+',anchor):
+                    raise ValueError(f'目次のリンク名が正しくありません：{anchor}')
+                used_ids.add(anchor)
+                first, _, rest = title.partition('｜')
+                tail = f'<span class="phrase">{h(rest)}</span>' if rest else ''
+                toc.append(f'<a href="#{anchor}"><small>{number:02}</small>{h(topic.get("nav_label") or first)}</a>')
+                topics+=f'<article class="topic" id="{anchor}"><h3 data-n="{number:02}"><span>{h(first)}{tail}</span></h3>{"".join(pieces)}</article>'
+            else:
+                topics+=f'<article class="topic"><h3>{h(title)}</h3>{"".join(pieces)}</article>'
     extras=''
     committee_items=r.get('committee_items',[])
     if committee_items:
-        com_html=''.join(f'<div class="committee-entry"><h3>{h(c.get("name","委員会"))}</h3>{committee_impression_html(c.get("impression",""))}</div>' for c in committee_items if c.get('name') or c.get('impression'))
-        if com_html:extras+=f'<section><h2>委員会で確認したこと</h2>{com_html}</section>'
+        com_html=''.join(f'<div class="committee-entry"><h3>{h(c.get("name","委員会"))}</h3>{committee_impression_html(c.get("impression",""), detailed)}</div>' for c in committee_items if c.get('name') or c.get('impression'))
+        if com_html:
+            section_id = ' id="committee"' if detailed else ''
+            if detailed:
+                toc.append('<a href="#committee">委員会</a>')
+            extras+=f'<section{section_id}><h2>委員会で確認したこと</h2>{com_html}</section>'
     elif r.get('committee'):
         extras+=f'<section><h2>委員会で取り上げたこと</h2><p style="white-space:pre-line">{h(r["committee"])}</p></section>'
     if r.get('note'):
         extras+=f'<section><h2>補足</h2><p style="white-space:pre-line">{h(r["note"])}</p></section>'
-    links=''.join(f'<li>{link(i.get("label","関連資料"),i["url"],external=True)}</li>' for i in r.get('links',[]) if i.get('url','').startswith('https://'))
-    if links:extras+=f'<section><h2>議事録・動画・資料</h2><ul class="source-list">{links}</ul></section>'
+    links = []
+    groups = {}
+    for item in r.get('links',[]):
+        if not item.get('url','').startswith('https://'):
+            continue
+        entry = link(item.get('label','関連資料'), item['url'], external=True)
+        if item.get('group'):
+            groups.setdefault(item['group'],[]).append(entry)
+        else:
+            links.append(f'<li>{entry}</li>')
+    if links or groups:
+        section_id = ' id="sources"' if detailed else ''
+        heading_text = '関連資料・過去の報告' if detailed else '議事録・動画・資料'
+        extras+=f'<section{section_id}><h2>{heading_text}</h2><ul class="source-list">{"".join(links)}</ul>'
+        for name, entries in groups.items():
+            extras+=f'<div class="references"><h3>{h(name)}</h3><div><span>{h(r["date"][:4])}年</span>{"".join(entries)}</div></div>'
+        extras+='</section>'
     if not topics: topics='<div class="empty-state">詳細は確認できたものから掲載します。</div>'
     draft_notice = '<div class="draft-notice" role="status">確認用の下書きです。公開サイトにはまだ掲載していません。</div>' if r.get('preview_only') else ''
-    body=heading('COUNCIL REPORT',r['title'],r.get('summary',''))+f'<section class="wrap report-body">{draft_notice}<p class="report-date">開催：{h(str(int(r["date"][:4]))+"年"+str(int(r["date"][5:7]))+"月")}</p><h2>一般質問</h2>{topics}{extras}<div class="round-links">{link("← 議会報告の一覧・アーカイブへ",path("/council/"))}</div></section>'
-    return layout(title=r['title'],desc=r.get('summary') or r['title'],body=body,current='council',url=r['url'],noindex=r.get('preview_only',False))
+    if detailed:
+        intro = f'<nav class="index" aria-label="このページの目次">{"".join(toc)}</nav>'
+        styles = f'<link rel="stylesheet" href="{h(path("/assets/report-detail.css"))}">'
+    else:
+        intro = f'<p class="report-date">開催：{h(str(int(r["date"][:4]))+"年"+str(int(r["date"][5:7]))+"月")}</p>'
+        styles = ''
+    body=heading('COUNCIL REPORT',r['title'],r.get('summary',''),period)+f'<section class="wrap report-body">{draft_notice}{intro}<h2>一般質問</h2>{topics}{extras}<div class="round-links">{link("← 議会報告の一覧・アーカイブへ",path("/council/"))}</div></section>'
+    return layout(title=r['title'],desc=r.get('summary') or r['title'],body=body,current='council',url=r['url'],noindex=r.get('preview_only',False),extra_head=styles)
 
 
 def games_page():
