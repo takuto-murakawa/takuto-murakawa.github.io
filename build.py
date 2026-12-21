@@ -565,6 +565,7 @@ def committee_impression_html(raw, detailed=False):
 def report_page(r):
     period = r.get('period') or ''
     detailed = bool(period)
+    has_index = detailed or any(t.get('nav_label') for t in r.get('topics',[]))
     toc = []
     used_ids = {'main','committee','sources','main-nav'}
     topics=''
@@ -589,7 +590,7 @@ def report_page(r):
                     pieces.append(f'<div class="{cls}"><div class="label">{h(label)}</div><p>{h(value)}</p></div>')
         if pieces:
             title = topic.get('title','議題')
-            if detailed:
+            if has_index:
                 anchor = topic.get('anchor') or f'topic-{number}'
                 if anchor in used_ids or not re.fullmatch(r'[a-zA-Z0-9-]+',anchor):
                     raise ValueError(f'目次のリンク名が正しくありません：{anchor}')
@@ -605,8 +606,8 @@ def report_page(r):
     if committee_items:
         com_html=''.join(f'<div class="committee-entry"><h3>{h(c.get("name","委員会"))}</h3>{committee_impression_html(c.get("impression",""), detailed)}</div>' for c in committee_items if c.get('name') or c.get('impression'))
         if com_html:
-            section_id = ' id="committee"' if detailed else ''
-            if detailed:
+            section_id = ' id="committee"' if has_index else ''
+            if has_index:
                 toc.append('<a href="#committee">委員会</a>')
             extras+=f'<section{section_id}><h2>委員会で確認したこと</h2>{com_html}</section>'
     elif r.get('committee'):
@@ -632,9 +633,12 @@ def report_page(r):
         extras+='</section>'
     if not topics: topics='<div class="empty-state">詳細は確認できたものから掲載します。</div>'
     draft_notice = '<div class="draft-notice" role="status">確認用の下書きです。公開サイトにはまだ掲載していません。</div>' if r.get('preview_only') else ''
-    if detailed:
+    if has_index:
+        if not period:
+            period = f'開催：{int(r["date"][:4])}年{int(r["date"][5:7])}月'
         intro = f'<nav class="index" aria-label="このページの目次">{"".join(toc)}</nav>'
-        styles = f'<link rel="stylesheet" href="{h(path("/assets/report-detail.css"))}">'
+        stylesheet = '/assets/report-detail.css' if detailed else '/assets/report-index.css'
+        styles = f'<link rel="stylesheet" href="{h(path(stylesheet))}">'
     else:
         intro = f'<p class="report-date">開催：{h(str(int(r["date"][:4]))+"年"+str(int(r["date"][5:7]))+"月")}</p>'
         styles = ''
