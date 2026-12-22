@@ -468,28 +468,28 @@ def past_questions_page(index):
     by_period={}
     for q in entries:
         by_period.setdefault(q['meeting_key'],[]).append(q)
-    # 注目6件：本文は公式会議録に基づく掲載用原稿を踏まえた短い要約。
-    # 実施済みの訂正・対策と，今後の対応方針として示された答弁を混同しない。
+    # 継続して取り上げたテーマは、具体的な対応を確認した回にリンクする。
     highlights = [
-        ('2025-12-08', '公民館の県報告を訂正', '公的資料の訂正を確認',
-         '公民館運営審議会の委員数が0人となっていた2024年度の報告は誤りで，県の資料が10人に訂正されたことを確認しました。'),
-        ('2024-12-10', '消防ポンプの起動遅れと再発防止策', '原因と実施済み対策を確認',
-         '両津春日の火災で消防ポンプの起動が遅れた原因を確認。消防はマニュアルの見直しと基本操作の訓練を実施済みと説明し，小さな事象も上司へ報告する方針を示しました。'),
-        ('2024-09-10', '高額療養費，郵送で申請できる案内に改善', '市民の声から申請方法の案内を見直し',
-         '高額療養費は郵送申請が可能なのに，通知は窓口への来庁を促す内容でした。市民の声を受け，県内他市の事例を示して改善を提案。市は変更できないとされていた様式を見直し，郵送・窓口それぞれの申請方法と必要書類が分かる案内に改めました。'),
-        ('2026-03-02', '2026年4月，佐渡にIT系4年制学科が新設', '島内で大学の学位も目指せる道',
-         '佐渡に暮らしながら大学の学位を目指せる環境について質問。市は，京都芸術大学との併修で学士を取得できる仕組みと，2026年4月に開設予定のIT系4年制学科を説明しました。さらに他の分野でも，大学側の条件や指導体制を調べると答えました。'),
-        ('2025-06-08', '指定ごみ袋の処理券化を再検討', '再協議と試行の検討を答弁',
-         '市長は当初の検討が十分でなかったとして，関係者と議論するよう指示したと説明。範囲を限った試行も含めて検討し，開始時期を改めて設定すると答弁しました。'),
-        ('2026-06-02', '水道事故の広報文例を見直し', '分かりやすい広報への答弁',
-         '水道へのガス混入事故で，作業経過の広報も必要だったとの答弁がありました。上下水道課長は既存の広報文例を，意見も踏まえて分かりやすくすると答えました。'),
+        ('2024-09-10', '高額療養費の｜申請案内を改善', '国民健康保険',
+         '郵送でも申請できるのに、市の通知には「手続においでください」とありました。市民の声を受け、県内他市の例を示して改善を提案しました。市は、郵送と窓口それぞれの申請方法や必要書類が分かるように案内を改めました。'),
+        ('2025-09-08', '夷保育園の送迎に｜旧両津病院の駐車場を', '子育て',
+         '園の前に車を止めないようにと言われても、保護者はどこに止めればよいのでしょうか。2024年6月から送迎時の安全について繰り返し質問し、旧両津病院の駐車場の活用を提案しました。市は、送迎にも使えることを保護者に案内すると答えました。'),
+        ('2026-06-02', '水道事故のとき、｜飲めるかどうかを一目で', '水道',
+         '両津で水道管にLPガスが混入した際、市のLINEを読んでも水を飲んでよいのか分かりにくいという声がありました。飲めるかどうかや対象地域を箇条書きで示すよう提案し、市はこの意見を取り入れて広報を分かりやすくすると答えました。'),
+        ('2024-09-09', '「別室でお話ししますか」｜と職員から声かけを', '市役所の窓口',
+         '人に聞かれたくない話でも、自分からは別室をお願いしづらいことがあります。個人情報に関わる相談では、職員の方から声をかけてはどうかと提案しました。市は、まず相談者の希望を確かめるよう徹底すると答えました。'),
+        ('2024-12-10', '消防ポンプの起動遅れ、｜なぜ報告されなかったのか', '消防',
+         '両津春日の火災で消防ポンプの起動が遅れた際、現場ではすぐに復旧したため、上司への報告は不要と判断していました。消防は、すでに操作手順を見直して訓練を行い、今後は小さな異常でも速やかに報告すると答えました。'),
+        ('2025-12-08', '公民館の審議会、｜委員数を0人から10人に訂正', '社会教育',
+         '公民館の運営を話し合った記録があるのに、県の資料では委員数が0人になっていた理由を尋ねました。教育委員会は、2024年度分は市の報告に誤りがあり、県に訂正を依頼して10人に修正されたと答えました。'),
     ]
     feat=[]
     for item_id,short_title,overline,copy in highlights:
         q=next((q for q in entries if q['id']==item_id),None)
         if not q:
             raise ValueError(f'注目テーマが見つかりません: {item_id}')
-        feat.append(f'<a class="past-highlight" href="#past-q-{h(q["id"])}"><span class="past-high-kicker">{h(overline)} · {q["year"]}年{q["month"]}月</span><h3>{h(short_title)} <span aria-hidden="true">↗</span></h3><p>{h(copy)}</p></a>')
+        title=''.join(f'<span>{h(phrase)}</span>' for phrase in short_title.split('｜'))
+        feat.append(f'<a class="past-highlight" href="#past-q-{h(q["id"])}"><span class="past-high-kicker">{h(overline)} · {q["year"]}年{q["month"]}月</span><h3>{title}</h3><p>{h(copy)}</p></a>')
     parts=[]
     for key in sorted(by_period,reverse=True):
         items=by_period[key]
@@ -525,8 +525,14 @@ def past_questions_page(index):
     for year in sorted({s[:4] for s in by_period},reverse=True):
         buttons=''.join(f'<a href="#past-period-{s}" data-to-month="{s}">{int(s[5:])}月</a>' for s in sorted(by_period,reverse=True) if s.startswith(year))
         month_jumps+=f'<div><b>{year}年</b>{buttons}</div>'
-    intro=f'<header class="wrap page-top archive-head"><a class="back-council" href="{path("/council/")}">← 議会報告の一覧へ</a><h1 class="page-title" id="past-all-title">一般質問と市の答弁</h1><div class="archive-summary"><span>{span}</span><a href="#past-highlight-title">注目の{len(feat)}件 ↓</a></div></header>'
-    body=intro+f'''<section class="wrap past-archive">    <section class="past-all" aria-labelledby="past-all-title">
+    intro=f'<header class="wrap page-top archive-head"><a class="back-council" href="{path("/council/")}">← 議会報告の一覧へ</a><h1 class="page-title" id="past-all-title">一般質問と市の答弁</h1><div class="archive-summary"><span>{span}</span><a href="#past-search">全{total}テーマから探す ↓</a></div></header>'
+    body=intro+f'''<div class="wrap past-archive">
+    <section class="past-highlights" aria-labelledby="past-highlight-title">
+      <div class="profile-section-heading"><h2 id="past-highlight-title">暮らしに関わる提案と市の対応</h2></div>
+      <div class="past-highlights-grid">{''.join(feat)}</div>
+    </section>
+    <section class="past-all" aria-labelledby="past-search">
+    <div class="profile-section-heading"><h2 id="past-search">一般質問を探す</h2></div>
     <span class="view-start" id="by-category"></span><span class="view-start" id="by-month"></span>
     <div class="question-search" hidden data-question-search>
       <label for="questions-query"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"></circle><path d="m15 15 6 6"></path></svg></label>
@@ -544,8 +550,7 @@ def past_questions_page(index):
     </div>
     <div id="past-panel-month" data-past-month-panel role="tabpanel" aria-labelledby="past-tab-month"><p class="past-info-small">定例会ごとに、新しい順で表示しています。</p><div class="month-jumps" aria-label="定例会の選択">{month_jumps}</div><p data-month-count role="status"></p>{''.join(parts)}</div>
     <div class="no-match" hidden data-none-found>該当する質問がありません。<button type="button" data-reset-all>すべての質問を表示</button></div></section>
-<section class="past-highlights" aria-labelledby="past-highlight-title"><div class="profile-section-heading"><span class="eyebrow">CONFIRMED RECORDS</span><h2 id="past-highlight-title">議会で確認できたこと</h2></div><div class="past-highlights-grid">{''.join(feat)}</div></section>
-    <p class="archive-return"><a href="{path("/council/")}">← 議会報告の一覧へ</a></p></section>'''
+    <p class="archive-return"><a href="{path("/council/")}">← 議会報告の一覧へ</a></p></div>'''
     return layout(title='一般質問と市の答弁',desc=f'村川たくとの佐渡市議会での一般質問。{span}の全{total}テーマと答弁を分野・年月別に掲載しています。',body=body,current='council',url='/council/past/',extra_head=f'<link rel="stylesheet" href="{path("/assets/council.css")}">')
 
 

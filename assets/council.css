@@ -91,14 +91,21 @@
  .council-range{gap:2px 9px}
  .council-range span{font-size:13px}
 }
-/* Preserve the previous archive's featured articles, URLs and individual entries. */
+/* Featured questions and the full searchable archive */
 .archive-head{max-width:1024px}
 .archive-head.page-top{padding:20px 0 17px}
 .archive-head .page-title{font-size:clamp(25px,4.2vw,40px);margin:10px 0 3px;line-height:1.45}
 .archive-head a,.archive-return a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:650;text-underline-offset:4px;color:#165945}
 .archive-summary{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;justify-content:space-between;color:var(--sub);font-size:14px}
 .archive-return{border-top:1px solid var(--line);padding:12px 0}
-#past-highlight-title{scroll-margin-top:25px}
+#past-highlight-title,#past-search{scroll-margin-top:22px}
+.past-archive .past-highlights{margin:6px 0 clamp(32px,4vw,48px)}
+.past-highlight .past-high-kicker{color:#17634f;font-size:13px}
+.past-archive .past-highlight h3{position:relative;padding-right:23px;font-size:clamp(17px,1.8vw,18px);line-height:1.55;margin:5px 0 8px;line-break:strict}
+.past-highlight h3 span{display:inline-block;max-width:100%;color:inherit}
+.past-highlight h3::after{content:"";position:absolute;top:.42em;right:3px;width:9px;height:9px;border:solid var(--green);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.past-archive .past-highlight p{line-height:1.8;line-break:strict;color:var(--sub)}
+.past-highlight:focus-visible{outline-offset:2px}
 .past-all{position:relative}
 .view-start{display:block;height:0;scroll-margin-top:22px}
 .past-archive .past-period-head,.past-archive #past-all-title{scroll-margin-top:22px}
