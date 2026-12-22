@@ -411,6 +411,14 @@ def meeting_range(keys):
     return fmt(min(keys)) + '〜' + fmt(max(keys))
 
 
+def report_video_url(report):
+    for item in report.get('links', []):
+        url = item.get('url', '')
+        if url.startswith(('https://www.youtube.com/watch?', 'https://youtube.com/watch?', 'https://youtu.be/')):
+            return url
+    return ''
+
+
 def question_index(reports):
     """Keep original items, links and IDs intact. Extend with per-meeting files."""
     root=ROOT/'content/past-questions'
@@ -430,7 +438,7 @@ def question_index(reports):
         new=json.loads(filename.read_text(encoding='utf-8'))
         date=dt.date.fromisoformat(meeting['date'])
         anchors={t['anchor'] for t in meeting['topics'] if t.get('anchor')}
-        video=next((x['url'] for x in meeting.get('links',[]) if 'youtube.com/watch?' in x.get('url','') or 'youtu.be/' in x.get('url','')), '')
+        video=report_video_url(meeting)
         for item in new['questions']:
             ident=item['id']
             if ident in tags or not ident.startswith(key+'-') or not re.fullmatch(r'[0-9-]+',ident):
@@ -490,23 +498,18 @@ def past_questions_page(index):
         video_html=(f'<a class="past-video-link" href="{h(vid)}" rel="noopener noreferrer" target="_blank">一般質問の動画を見る <span aria-hidden="true">↗</span></a>') if vid else ''
         html_items=[]
         for i,q in enumerate(items,1):
-            official=f'<a href="{h(q["evidence"])}" rel="noopener noreferrer" target="_blank">佐渡市議会の会議録を読む <span aria-hidden="true">↗</span></a>'
-            if q.get('report_url'):
-                # Monthly reports and official records are distinct evidence.
-                if not q.get('evidence'):
-                    official=''
-                else:
-                    official=official.replace('佐渡市議会の会議録を読む', f'公式会議録（PDF {q["page"]}ページから）')
-                official+=f'<a href="{h(path(q["report_url"]))}">{m}月の議会報告を読む <span aria-hidden="true">→</span></a>'
+            official=''
+            if q.get('evidence'):
+                label = f'公式会議録（PDF {q["page"]}ページから）' if q.get('report_url') else '佐渡市議会の会議録を読む'
+                official=f'<a href="{h(q["evidence"])}" rel="noopener noreferrer" target="_blank">{h(label)} <span aria-hidden="true">↗</span></a>'
+                if q.get('report_url'):
+                    official+=f'<a href="{h(path(q["report_url"]))}">{m}月の議会報告を読む <span aria-hidden="true">→</span></a>'
             tags=assignments[q['id']]
             tags_html=''.join(f'<span>{h(next(c["label"] for c in categories if c["id"]==tag))}</span>' for tag in tags)
             video_link=(f'<a href="{h(q["youtube"])}" rel="noopener noreferrer" target="_blank">一般質問の動画を見る <span aria-hidden="true">↗</span></a>' if q.get('youtube') else '')
             extra_terms=f' data-terms="{h(q["terms"])}"' if q.get('terms') else ''
-            status='<p class="report-remark">当日の文字起こしと議会報告をもとにまとめました。公式会議録とはまだ照合していません。</p>' if q.get('source_type')=='report' else ''
-            html_items.append(f'''<details class="past-question" id="past-q-{h(q['id'])}" data-question-id="{h(q['id'])}" data-primary-category="{h(tags[0])}" data-categories="{h(' '.join(tags))}" data-meeting="{h(key)}"{extra_terms}><summary><span class="past-question-field">{i:02d}<span class="past-question-date">{q['year']}年{q['month']}月</span></span><span class="past-question-title">{h(q['title'])}</span><span class="past-detail-arrow" aria-hidden="true">＋</span></summary><div class="past-detail"><div class="past-question-tags" aria-label="関連カテゴリ">{tags_html}</div><dl class="past-qa"><div class="past-qa-entry"><dt>何を質問した？</dt><dd>{h(q['question'])}</dd></div><div class="past-qa-entry"><dt>市の答弁・確認したこと</dt><dd>{h(q['answer'])}</dd></div></dl><div class="past-source-links">{official}{video_link}</div>{status}</div></details>''')
-        if items[0].get("source_type")=='report':
-            video_html=f'<span class="report-origin">{m}月の議会報告から主な質疑を抜粋</span>'
-        elif items[0].get("report_url"):
+            html_items.append(f'''<details class="past-question" id="past-q-{h(q['id'])}" data-question-id="{h(q['id'])}" data-primary-category="{h(tags[0])}" data-categories="{h(' '.join(tags))}" data-meeting="{h(key)}"{extra_terms}><summary><span class="past-question-field">{i:02d}<span class="past-question-date">{q['year']}年{q['month']}月</span></span><span class="past-question-title">{h(q['title'])}</span><span class="past-detail-arrow" aria-hidden="true">＋</span></summary><div class="past-detail"><div class="past-question-tags" aria-label="関連カテゴリ">{tags_html}</div><dl class="past-qa"><div class="past-qa-entry"><dt>何を質問した？</dt><dd>{h(q['question'])}</dd></div><div class="past-qa-entry"><dt>市の答弁・確認したこと</dt><dd>{h(q['answer'])}</dd></div></dl><div class="past-source-links">{official}{video_link}</div></div></details>''')
+        if items[0].get("report_url") and items[0].get("evidence"):
             video_html='<div class="period-evidence"><span class="report-origin">公式会議録に基づく要約</span>'+video_html+'</div>'
         period_label=(f'{y}年{m}月定例会' if key!='2025-02' else '2025年2月定例会 <small class="past-meeting-note">一般質問は3月6日</small>')
         parts.append(f'''<section class="past-period" aria-labelledby="past-period-{key}"><div class="past-period-head" id="past-period-{key}"><div><span class="eyebrow">{y} / {m:02d}</span><h3>{period_label}</h3></div>{video_html}</div><div class="past-question-list" data-month-list="{h(key)}">{''.join(html_items)}</div></section>''')
@@ -720,6 +723,8 @@ def report_page(r):
     if links or groups:
         section_id = ' id="sources"' if detailed else ''
         heading_text = '関連資料・過去の報告' if detailed else '議事録・動画・資料'
+        if detailed and report_video_url(r):
+            heading_text = '動画・関連資料・過去の報告'
         extras+=f'<section{section_id}><h2>{heading_text}</h2><ul class="source-list">{"".join(links)}</ul>'
         for name, entries in groups.items():
             extras+=f'<div class="references"><h3>{h(name)}</h3><div><span>{h(r["date"][:4])}年</span>{"".join(entries)}</div></div>'

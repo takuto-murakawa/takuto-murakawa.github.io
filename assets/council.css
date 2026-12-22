@@ -123,8 +123,7 @@
 .past-source-links a{line-height:1.8;text-underline-offset:4px}
 .past-archive .past-question>summary:focus-visible{outline:3px solid #216b53;outline-offset:-3px}
 .period-evidence{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap}
-.report-origin,.report-remark{font-size:13px;color:var(--sub);font-weight:500;line-height:1.75}
-.report-remark{margin:12px 0 0}
+.report-origin{font-size:13px;color:var(--sub);font-weight:500;line-height:1.75}
 .month-jumps div{display:grid;align-items:center;gap:8px;grid-template-columns:6em repeat(4,minmax(3em,1fr));max-width:640px;padding:4px 0}
 .month-jumps b{color:var(--green2);font-size:15px}
 .month-jumps a{display:block;text-align:center;text-decoration:none;font-weight:700;min-height:42px;padding:7px 3px;border:1px solid #cadfd3;background:white;border-radius:10px;font-size:14px}
